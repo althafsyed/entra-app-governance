@@ -12,8 +12,8 @@ The first scan found two critical apps, and both were mine: the deploy identitie
 
 ```mermaid
 flowchart LR
-  gh[GitHub Actions, daily] -->|OIDC, read-only| graph[Microsoft Graph]
-  graph --> snap[snapshot]
+  gh[GitHub Actions, daily] -->|OIDC, read-only| msgraph[Microsoft Graph]
+  msgraph --> snap[snapshot]
   snap --> rules[rules]
   cfg[config/] --> rules
   rules --> report[GitHub issue]
