@@ -17,7 +17,9 @@ function ConvertTo-PublicReport {
     # service account users are named svc-gov-lab-*
     $isLab = { param($name) $name -like $prefix -or $name -like "svc-$prefix" }
     $lab = @($Findings | Where-Object { & $isLab $_.Name })
-    $other = @($Findings | Where-Object { -not (& $isLab $_.Name) -and $_.State -eq 'open' })
+    $rest = @($Findings | Where-Object { -not (& $isLab $_.Name) })
+    $other = @($rest | Where-Object { $_.State -eq 'open' })
+    $accepted = @($rest | Where-Object { $_.State -eq 'accepted' })
 
     "Scan of $($Now.ToString('yyyy-MM-dd HH:mm')) UTC: $(@($Snapshot.Applications).Count) app registrations, $(@($Snapshot.ServicePrincipals).Count) service principals."
     ''
@@ -40,6 +42,10 @@ function ConvertTo-PublicReport {
     '| --- | --- | --- | --- |'
     $counts = foreach ($level in 'critical', 'high', 'medium', 'low') { @($other | Where-Object { $_.Severity -eq $level }).Count }
     "| $($counts -join ' | ') |"
+    if ($accepted.Count) {
+        ''
+        "Accepted, with an end date in config/exceptions.json: $($accepted.Count)"
+    }
 
     if (@($Snapshot.NotChecked).Count) {
         ''

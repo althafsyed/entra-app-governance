@@ -3,6 +3,9 @@ $MicrosoftTenants = @(
     '72f988bf-86f1-41af-91ab-2d7cd011db47'
 )
 
+# exceptions for these must list what is accepted
+$AccessRules = @('broad-access', 'directory-role')
+
 $SeverityOrder = @{ critical = 0; high = 1; medium = 2; low = 3 }
 
 function ConvertTo-UtcDate {
@@ -58,6 +61,11 @@ function Test-ExceptionList {
             $property = $item.PSObject.Properties[$field]
             if (-not $property -or -not "$($property.Value)".Trim()) { "Exception ${index}: '$field' is missing" }
         }
+        $covers = $item.PSObject.Properties['covers']
+        if ($item.PSObject.Properties['rule'] -and $item.rule -in $AccessRules -and (-not $covers -or -not @($covers.Value | Where-Object { $_ }).Count)) {
+            "Exception ${index}: 'covers' must list the accepted permissions or roles"
+        }
+
         $expires = $item.PSObject.Properties['expires']
         if (-not $expires -or -not $expires.Value) { continue }
         try {
@@ -82,10 +90,13 @@ function Find-AppRisk {
 
     $findings = New-Object System.Collections.Generic.List[object]
     $add = {
-        param($id, $name, $kind, $disabled, $rule, $severity, $detail)
+        param($id, $name, $kind, $disabled, $rule, $severity, $detail, $access = @())
         $match = @($Exceptions | Where-Object { $_.id -eq $id -and $_.rule -eq $rule })
         $active = @($match | Where-Object { (ConvertTo-UtcDate $_.expires) -gt $Now })
-        $state = if ($active.Count) { 'accepted' } elseif ($disabled) { 'contained' } else { 'open' }
+        # access added after the exception was approved isn't accepted
+        $extra = @($access | Where-Object { $active.Count -and $_ -notin @($active | ForEach-Object { $_.covers }) })
+        if ($extra.Count) { $detail += " (not in the exception: $($extra -join ', '))" }
+        $state = if ($active.Count -and -not $extra.Count) { 'accepted' } elseif ($disabled) { 'contained' } else { 'open' }
         if ($match.Count -and -not $active.Count) { $detail += ' (exception has expired)' }
         $findings.Add([pscustomobject]@{
                 Id = $id; Name = $name; Kind = $kind; Rule = $rule; Severity = $severity; Detail = $detail; State = $state
@@ -164,16 +175,17 @@ function Find-AppRisk {
 
         $granted = @($grants[$principal.id] | Where-Object { $_ } | Sort-Object -Unique)
         if ($granted.Count) {
+            $rated = @($granted | Where-Object { (Get-PermissionSeverity $_ $Permissions) -ne 'low' })
             $worst = @($granted | Group-Object { Get-PermissionSeverity $_ $Permissions } | Sort-Object { $SeverityOrder[$_.Name] })[0]
             if ($worst.Name -ne 'low') {
-                & $add @target 'broad-access' $worst.Name "Tenant-wide Graph access: $($worst.Group -join ', ')"
+                & $add @target 'broad-access' $worst.Name "Tenant-wide Graph access: $($worst.Group -join ', ')" $rated
             }
         }
 
         $roles = @($directoryRoles[$principal.id] | Where-Object { $_ } | Sort-Object -Unique)
         if ($roles.Count) {
             $severity = if (@($roles | Where-Object { $_ -in $Permissions.criticalRoles }).Count) { 'critical' } else { 'high' }
-            & $add @target 'directory-role' $severity "Holds a directory role: $($roles -join ', ')"
+            & $add @target 'directory-role' $severity "Holds a directory role: $($roles -join ', ')" $roles
         }
     }
 
