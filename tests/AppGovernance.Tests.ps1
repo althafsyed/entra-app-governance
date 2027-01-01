@@ -15,7 +15,7 @@ BeforeAll {
     function Get-Day([int]$Offset) { $now.AddDays($Offset).ToString('yyyy-MM-ddTHH:mm:ssZ') }
 
     function New-Secret([int]$From, [int]$To) {
-        [pscustomobject]@{ startDateTime = (Get-Day $From); endDateTime = (Get-Day $To) }
+        [pscustomobject]@{ keyId = 'key-1'; startDateTime = (Get-Day $From); endDateTime = (Get-Day $To) }
     }
 
     # a healthy tenant with one app, each test breaks one thing
@@ -269,6 +269,122 @@ Describe 'ConvertTo-PublicReport' {
         $snapshot = New-Snapshot
         $snapshot.NotChecked = @('Last use of apps (HTTP 403)')
         ConvertTo-PublicReport -Snapshot $snapshot -Findings @() -Rules $rules -Now $now | Should -Contain '- Last use of apps (HTTP 403)'
+    }
+}
+
+Describe 'New-FixPlan' {
+    BeforeEach { $snapshot = New-Snapshot }
+
+    It 'removes a long-lived secret by its ID' {
+        $snapshot.Applications[0].passwordCredentials = @(New-Secret -10 720)
+        $plan = @(New-FixPlan -Snapshot $snapshot -Findings (Invoke-Rule $snapshot) -Rules $rules)
+        $plan | Should -HaveCount 1
+        $plan[0].Action | Should -Be 'remove-secret'
+        $plan[0].KeyId | Should -Be 'key-1'
+        $plan[0].Target | Should -Be 'applications'
+    }
+
+    It 'removes a hidden secret from the enterprise app' {
+        $snapshot.ServicePrincipals[0].passwordCredentials = @(New-Secret -5 50)
+        $plan = @(New-FixPlan -Snapshot $snapshot -Findings (Invoke-Rule $snapshot) -Rules $rules)
+        $plan[0].Target | Should -Be 'servicePrincipals'
+    }
+
+    It 'disables an app with broad access, once' {
+        $snapshot.GraphGrants = @([pscustomobject]@{ principalId = 'sp-1'; appRoleId = 'r2' })
+        $snapshot.RoleAssignments = @([pscustomobject]@{ principalId = 'sp-1'; roleDefinitionId = 'd2' })
+        $plan = @(New-FixPlan -Snapshot $snapshot -Findings (Invoke-Rule $snapshot) -Rules $rules)
+        $plan | Should -HaveCount 1
+        $plan[0].Action | Should -Be 'disable'
+    }
+
+    It 'leaves apps outside the lab, accepted risks and secrets that only need rotation alone' {
+        $snapshot.Applications[0].passwordCredentials = @(New-Secret -10 720)
+        $findings = Invoke-Rule $snapshot
+        $findings[0].Name = 'Payroll export'
+        @(New-FixPlan -Snapshot $snapshot -Findings $findings -Rules $rules) | Should -HaveCount 0
+        $findings[0].Name = 'gov-lab-one'
+        $findings[0].State = 'accepted'
+        @(New-FixPlan -Snapshot $snapshot -Findings $findings -Rules $rules) | Should -HaveCount 0
+        $snapshot.Applications[0].passwordCredentials = @(New-Secret -100 10)
+        @(New-FixPlan -Snapshot $snapshot -Findings (Invoke-Rule $snapshot) -Rules $rules) | Should -HaveCount 0
+    }
+
+    It 'undo turns disabled lab apps back on, and nothing else' {
+        $snapshot.ServicePrincipals[0].accountEnabled = $false
+        $other = $snapshot.ServicePrincipals[0].PSObject.Copy()
+        $other.displayName = 'Payroll export'
+        $snapshot.ServicePrincipals += $other
+        $plan = @(New-FixPlan -Snapshot $snapshot -Rules $rules -Undo)
+        $plan | Should -HaveCount 1
+        $plan[0].Action | Should -Be 'enable'
+    }
+}
+
+Describe 'Invoke-FixPlan' {
+    BeforeEach {
+        $state = @{ Name = 'gov-lab-one'; Enabled = $true; Secrets = @('key-1'); Writes = @(); Refuse = $false }
+        # a tiny fake Entra that remembers changes
+        $request = {
+            param($method, $url, $body)
+            if ($method -ne 'GET') {
+                if ($state.Refuse) {
+                    $failure = New-Object FakeHttpException
+                    $failure.Response = New-Object FakeResponse -Property @{ StatusCode = 403 }
+                    throw $failure
+                }
+                $state.Writes += "$method $url"
+                if ($method -eq 'PATCH') { $state.Enabled = $body.accountEnabled }
+                else { $state.Secrets = @($state.Secrets | Where-Object { $_ -ne $body.keyId }) }
+                return
+            }
+            [pscustomobject]@{
+                displayName = $state.Name; accountEnabled = $state.Enabled
+                passwordCredentials = @($state.Secrets | ForEach-Object { [pscustomobject]@{ keyId = $_ } })
+            }
+        }.GetNewClosure()
+        $disable = [pscustomobject]@{ Action = 'disable'; Target = 'servicePrincipals'; AppId = 'app-1'; Name = 'gov-lab-one'; KeyId = $null; Rule = 'broad-access' }
+        $remove = [pscustomobject]@{ Action = 'remove-secret'; Target = 'applications'; AppId = 'app-1'; Name = 'gov-lab-one'; KeyId = 'key-1'; Rule = 'old-secret' }
+    }
+
+    It 'disables the app and confirms it' {
+        $result = Invoke-FixPlan -Plan $disable -Rules $rules -Request $request -RetrySeconds 0
+        $result.Status | Should -Be 'done'
+        $result.Before | Should -Be 'enabled'
+        $result.After | Should -Be 'disabled'
+        $state.Writes | Should -Be "PATCH https://graph.microsoft.com/v1.0/servicePrincipals(appId='app-1')"
+    }
+
+    It 'removes only the planned secret' {
+        $state.Secrets = @('key-1', 'key-2')
+        (Invoke-FixPlan -Plan $remove -Rules $rules -Request $request -RetrySeconds 0).Status | Should -Be 'done'
+        $state.Secrets | Should -Be 'key-2'
+    }
+
+    It 'does nothing when the change was already made' {
+        $state.Enabled = $false
+        $state.Secrets = @()
+        (Invoke-FixPlan -Plan $disable, $remove -Rules $rules -Request $request -RetrySeconds 0).Status | Should -Be 'already done', 'already done'
+        $state.Writes | Should -HaveCount 0
+    }
+
+    It 'stops if the app is not a lab app, whatever the plan says' {
+        $state.Name = 'Payroll export'
+        (Invoke-FixPlan -Plan $disable -Rules $rules -Request $request -RetrySeconds 0).Status | Should -Be 'blocked, not a lab app'
+        $state.Writes | Should -HaveCount 0
+    }
+
+    It 'records a refusal from Entra and carries on' {
+        $state.Refuse = $true
+        $result = Invoke-FixPlan -Plan $disable, $remove -Rules $rules -Request $request -RetrySeconds 0
+        $result | Should -HaveCount 2
+        $result[0].Status | Should -Be 'refused by Entra (HTTP 403)'
+        $result[0].After | Should -Be 'enabled'
+    }
+
+    It 'does not claim success when the change does not show' {
+        $stuck = { param($method, $url, $body) if ($method -eq 'GET') { [pscustomobject]@{ displayName = 'gov-lab-one'; accountEnabled = $true; passwordCredentials = @() } } }
+        (Invoke-FixPlan -Plan $disable -Rules $rules -Request $stuck -RetrySeconds 0).Status | Should -Be 'not confirmed'
     }
 }
 

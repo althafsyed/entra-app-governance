@@ -2,3 +2,5 @@ directory: [.]
 framework: [terraform, github_actions, secrets]
 compact: true
 quiet: true
+skip-check:
+  - CKV_GHA_7 # undo is the only input

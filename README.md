@@ -4,7 +4,7 @@ Finds risky app registrations and service accounts in a Microsoft Entra ID tenan
 
 Apps and service accounts can't do MFA, so Conditional Access for users doesn't cover them. They also outlive the people who made them. This scan looks for the usual leftovers: old secrets, apps nobody owns, apps with far more access than they need, and user accounts that are really service accounts.
 
-**Status:** the scan runs every day against the lab tenant and updates [the report](https://github.com/althafsyed/entra-app-governance/issues/2). Fixing findings, behind an approval, comes next.
+**Status:** the scan runs every day against the lab tenant and updates [the report](https://github.com/althafsyed/entra-app-governance/issues/2). The fix job and the lab apps are written and tested offline, but not run against the tenant yet.
 
 The first scan found two critical apps, and both were mine: the deploy identities of [zero-trust-entra-terraform](https://github.com/althafsyed/zero-trust-entra-terraform). They can change PIM for Groups, which is enough to reach an admin role. They need that to do their job, so it's recorded as an accepted risk with an end date.
 
@@ -17,6 +17,10 @@ flowchart LR
   snap --> rules[rules]
   cfg[config/] --> rules
   rules --> report[GitHub issue]
+  rules --> plan[fix plan]
+  plan --> gate{approval}
+  gate -->|can only change apps it owns| fix[fix]
+  fix --> lab[lab apps]
 ```
 
 The scan takes a snapshot of the tenant first and then runs the rules on it. The rules never call Graph, so they can be tested without a tenant.
@@ -56,6 +60,18 @@ To accept a risk, add it to `config/exceptions.json` with a reason, who approved
 ]
 ```
 
+## Fixes
+
+The Fix workflow plans changes with the read-only identity, waits for approval and then applies them with a second identity. That one holds `Application.ReadWrite.OwnedBy` and owns only the lab apps, so Entra refuses to let it change anything else.
+
+| Finding | Fix |
+| --- | --- |
+| `old-secret`, `long-lived-secret`, `expired-secret`, `hidden-secret` | Remove the secret. It can't be restored. |
+| `broad-access`, `directory-role` | Disable the app. Run the workflow with `undo` to turn it back on. |
+| `no-owner`, `unused`, `expiring-*`, `user-as-service-account` | None. These need a person to decide. |
+
+Every change is checked afterwards, and the result is added to the report issue.
+
 ## Run it
 
 On your own machine, read-only. It writes the full list, with names, to `app-scan.csv` in your user folder.
@@ -78,4 +94,4 @@ Invoke-Pester tests
 - The last sign-in date comes from a preview report, so `unused` only asks for a review.
 - Service accounts are recognised by name.
 
-See also [design decisions](docs/decisions.md).
+See also [design decisions](docs/decisions.md) and [live tests](docs/live-tests.md).

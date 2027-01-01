@@ -4,6 +4,12 @@ function Format-PublicText {
     ($Text -replace '[^\w .,:()\-]', '').Trim()
 }
 
+function Test-LabName {
+    # service account users are named svc-gov-lab-*
+    param([string]$Name, $Rules)
+    $Name -like "$($Rules.publicNamePrefix)*" -or $Name -like "svc-$($Rules.publicNamePrefix)*"
+}
+
 function ConvertTo-PublicReport {
     # The repository is public: details for lab objects only, everything else as totals.
     param(
@@ -13,11 +19,8 @@ function ConvertTo-PublicReport {
         [datetime]$Now = [datetime]::UtcNow
     )
 
-    $prefix = "$($Rules.publicNamePrefix)*"
-    # service account users are named svc-gov-lab-*
-    $isLab = { param($name) $name -like $prefix -or $name -like "svc-$prefix" }
-    $lab = @($Findings | Where-Object { & $isLab $_.Name })
-    $rest = @($Findings | Where-Object { -not (& $isLab $_.Name) })
+    $lab = @($Findings | Where-Object { Test-LabName $_.Name $Rules })
+    $rest = @($Findings | Where-Object { -not (Test-LabName $_.Name $Rules) })
     $other = @($rest | Where-Object { $_.State -eq 'open' })
     $accepted = @($rest | Where-Object { $_.State -eq 'accepted' })
 
