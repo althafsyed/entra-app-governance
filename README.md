@@ -4,7 +4,9 @@ Finds risky app registrations and service accounts in a Microsoft Entra ID tenan
 
 Apps and service accounts can't do MFA, so Conditional Access for users doesn't cover them. They also outlive the people who made them. This scan looks for the usual leftovers: old secrets, apps nobody owns, apps with far more access than they need, and user accounts that are really service accounts.
 
-**Status:** the scanner and its tests are done. It hasn't run against the lab tenant yet. Fixing findings, behind an approval, comes next.
+**Status:** the scan runs every day against the lab tenant and updates [the report](https://github.com/althafsyed/entra-app-governance/issues/2). Fixing findings, behind an approval, comes next.
+
+The first scan found two critical apps, and both were mine: the deploy identities of [zero-trust-entra-terraform](https://github.com/althafsyed/zero-trust-entra-terraform). They can change PIM for Groups, which is enough to reach an admin role. They need that to do their job, so it's recorded as an accepted risk with an end date.
 
 ## How it works
 
@@ -38,13 +40,15 @@ The repository is public. The report shows details for lab objects only, which s
 
 Limits are in [config/rules.json](config/rules.json) and the permission levels in [config/permissions.json](config/permissions.json).
 
-To accept a risk, add it to `config/exceptions.json` with a reason, who approved it and an end date at most 180 days away. When the date passes the finding comes back.
+To accept a risk, add it to `config/exceptions.json` with a reason, who approved it and an end date at most 180 days away. When the date passes the finding comes back. For `broad-access` and `directory-role` the exception also lists what is accepted, so the finding comes back if the app gets more access later.
 
 ```json
 [
   {
+    "app": "name, for the reader",
     "id": "application (client) ID",
     "rule": "broad-access",
+    "covers": ["Policy.Read.All"],
     "reason": "why this is needed",
     "approvedBy": "github login",
     "expires": "2027-06-01"

@@ -199,6 +199,26 @@ Describe 'Exceptions' {
         (Invoke-Rule $snapshot $exception).State | Should -Be 'open'
     }
 
+    It 'accepts only the access that is listed' {
+        $snapshot.Applications[0].owners = @([pscustomobject]@{ id = 'user-1' })
+        $snapshot.GraphGrants = @([pscustomobject]@{ principalId = 'sp-1'; appRoleId = 'r4' })
+        $exception.rule = 'broad-access'
+        $exception | Add-Member covers @('Application.ReadWrite.OwnedBy')
+        (Invoke-Rule $snapshot $exception).State | Should -Be 'accepted'
+
+        $snapshot.GraphGrants += [pscustomobject]@{ principalId = 'sp-1'; appRoleId = 'r2' }
+        $result = Invoke-Rule $snapshot $exception
+        $result.State | Should -Be 'open'
+        $result.Detail | Should -BeLike '*not in the exception: Directory.Read.All*'
+    }
+
+    It 'rejects an access exception that does not list the access' {
+        $exception.rule = 'directory-role'
+        Test-ExceptionList -Exceptions @($exception) -Rules $rules -Now $now | Should -BeLike "*'covers'*"
+        $exception | Add-Member covers @('Reports Reader')
+        Test-ExceptionList -Exceptions @($exception) -Rules $rules -Now $now | Should -BeNullOrEmpty
+    }
+
     It 'rejects an exception with <Problem>' -ForEach @(
         @{ Problem = 'no reason'; Field = 'reason'; Value = ' ' }
         @{ Problem = 'no end date'; Field = 'expires'; Value = '' }
@@ -224,6 +244,17 @@ Describe 'ConvertTo-PublicReport' {
         $report = ConvertTo-PublicReport -Snapshot $snapshot -Findings (Invoke-Rule $snapshot) -Rules $rules -Now $now
         $report -join "`n" | Should -Not -Match 'Payroll|app-1'
         $report | Should -Contain '| 0 | 0 | 1 | 0 |'
+    }
+
+    It 'counts accepted risks apart from open ones' {
+        $snapshot = New-Snapshot
+        $snapshot.Applications[0].owners = @()
+        $findings = Invoke-Rule $snapshot
+        $findings[0].Name = 'Payroll export'
+        $findings[0].State = 'accepted'
+        $report = ConvertTo-PublicReport -Snapshot $snapshot -Findings $findings -Rules $rules -Now $now
+        $report | Should -Contain '| 0 | 0 | 0 | 0 |'
+        $report | Should -Contain 'Accepted, with an end date in config/exceptions.json: 1'
     }
 
     It 'removes markup and mentions from app names' {

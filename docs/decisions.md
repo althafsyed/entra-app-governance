@@ -10,6 +10,12 @@ It has four read permissions and only trusts the main branch. Pull requests run 
 
 Names aren't unique in Entra. Anyone who can register an app could pick a name that is already excepted.
 
+The IDs are visible in this repository. They aren't credentials, and these apps have no secret to go with them.
+
+## Pipeline apps have no owner
+
+The `no-owner` rule flags them, but adding an owner would make them weaker. An app's owner can add a secret to it and then use its permissions, without going through GitHub or the approval. They get an exception instead, with a person named in `approvedBy`.
+
 ## Public report shows lab apps only
 
 Anyone can read issues on a public repository, and a list of weak apps is useful to an attacker. App names are also cleaned before they're printed, because whoever registers an app chooses its name.

@@ -1,1 +1,95 @@
-[]
+[
+  {
+    "app": "zt-github-apply-dev",
+    "id": "84df4ec2-8934-422f-8c00-1a506922352d",
+    "rule": "broad-access",
+    "covers": [
+      "Group.Read.All",
+      "Policy.Read.All",
+      "Policy.ReadWrite.ConditionalAccess",
+      "PrivilegedEligibilitySchedule.ReadWrite.AzureADGroup",
+      "RoleManagementPolicy.ReadWrite.AzureADGroup",
+      "User.Read.All"
+    ],
+    "reason": "Deploys Conditional Access and PIM settings for dev. Usable only from the dev environment on GitHub, no secret.",
+    "approvedBy": "althafsyed",
+    "expires": "2027-03-31"
+  },
+  {
+    "app": "zt-github-apply-dev",
+    "id": "84df4ec2-8934-422f-8c00-1a506922352d",
+    "rule": "no-owner",
+    "reason": "Pipeline app. An owner could add a secret and use its access without going through GitHub.",
+    "approvedBy": "althafsyed",
+    "expires": "2027-03-31"
+  },
+  {
+    "app": "zt-github-apply-prod",
+    "id": "68dbe90e-29b1-4ea1-9a46-8c063cca7981",
+    "rule": "broad-access",
+    "covers": [
+      "Group.Read.All",
+      "Policy.Read.All",
+      "Policy.ReadWrite.ConditionalAccess",
+      "PrivilegedEligibilitySchedule.ReadWrite.AzureADGroup",
+      "RoleManagementPolicy.ReadWrite.AzureADGroup",
+      "User.Read.All"
+    ],
+    "reason": "Deploys Conditional Access and PIM settings for prod. Usable only from the prod environment on GitHub, which needs approval. No secret.",
+    "approvedBy": "althafsyed",
+    "expires": "2027-03-31"
+  },
+  {
+    "app": "zt-github-apply-prod",
+    "id": "68dbe90e-29b1-4ea1-9a46-8c063cca7981",
+    "rule": "no-owner",
+    "reason": "Pipeline app. An owner could add a secret and use its access without going through GitHub.",
+    "approvedBy": "althafsyed",
+    "expires": "2027-03-31"
+  },
+  {
+    "app": "zt-github-plan",
+    "id": "ee11ae73-af9b-4535-a8d1-19b805d72678",
+    "rule": "broad-access",
+    "covers": [
+      "Group.Read.All",
+      "Policy.Read.All",
+      "PrivilegedEligibilitySchedule.Read.AzureADGroup",
+      "RoleManagementPolicy.Read.AzureADGroup",
+      "User.Read.All"
+    ],
+    "reason": "Compares the tenant with the code on pull requests. Read-only, no secret.",
+    "approvedBy": "althafsyed",
+    "expires": "2027-03-31"
+  },
+  {
+    "app": "zt-github-plan",
+    "id": "ee11ae73-af9b-4535-a8d1-19b805d72678",
+    "rule": "no-owner",
+    "reason": "Pipeline app. An owner could add a secret and use its access without going through GitHub.",
+    "approvedBy": "althafsyed",
+    "expires": "2027-03-31"
+  },
+  {
+    "app": "appgov-github-scan",
+    "id": "db752657-887a-4266-b36a-7b3a6fe7f047",
+    "rule": "broad-access",
+    "covers": [
+      "Application.Read.All",
+      "AuditLog.Read.All",
+      "RoleManagement.Read.Directory",
+      "User.Read.All"
+    ],
+    "reason": "Runs this scan. Read-only, main branch only, no secret.",
+    "approvedBy": "althafsyed",
+    "expires": "2027-03-31"
+  },
+  {
+    "app": "appgov-github-scan",
+    "id": "db752657-887a-4266-b36a-7b3a6fe7f047",
+    "rule": "no-owner",
+    "reason": "Pipeline app. An owner could add a secret and use its access without going through GitHub.",
+    "approvedBy": "althafsyed",
+    "expires": "2027-03-31"
+  }
+]
