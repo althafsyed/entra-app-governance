@@ -1,0 +1,31 @@
+{
+  "critical": [
+    "Application.ReadWrite.All",
+    "AppRoleAssignment.ReadWrite.All",
+    "Directory.ReadWrite.All",
+    "Domain.ReadWrite.All",
+    "Organization.ReadWrite.All",
+    "Policy.ReadWrite.PermissionGrant",
+    "PrivilegedAccess.ReadWrite.AzureADGroup",
+    "PrivilegedAssignmentSchedule.ReadWrite.AzureADGroup",
+    "PrivilegedEligibilitySchedule.ReadWrite.AzureADGroup",
+    "RoleAssignmentSchedule.ReadWrite.Directory",
+    "RoleEligibilitySchedule.ReadWrite.Directory",
+    "RoleManagement.ReadWrite.Directory",
+    "RoleManagementPolicy.ReadWrite.AzureADGroup",
+    "RoleManagementPolicy.ReadWrite.Directory",
+    "User-PasswordProfile.ReadWrite.All",
+    "UserAuthenticationMethod.ReadWrite.All"
+  ],
+  "high": ["*.ReadWrite.*", "*.ReadWrite", "Mail.*", "Files.*", "Sites.*", "Chat.*", "ChannelMessage.*", "Calendars.*"],
+  "medium": ["*.Read.All", "*.Read.*"],
+  "criticalRoles": [
+    "Application Administrator",
+    "Cloud Application Administrator",
+    "Global Administrator",
+    "Hybrid Identity Administrator",
+    "Partner Tier2 Support",
+    "Privileged Authentication Administrator",
+    "Privileged Role Administrator"
+  ]
+}

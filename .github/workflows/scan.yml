@@ -1,0 +1,44 @@
+name: Scan
+
+on:
+  schedule:
+    - cron: "40 4 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: scan
+
+jobs:
+  scan:
+    if: vars.PIPELINE_ENABLED == 'true' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Scan the tenant
+        shell: pwsh
+        env:
+          TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          CLIENT_ID: ${{ secrets.AZURE_SCAN_CLIENT_ID }}
+        run: ./Invoke-AppScan.ps1 -TenantId $env:TENANT_ID -ClientId $env:CLIENT_ID -ReportPath report.md
+
+      - name: Update the report issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: App governance report
+        run: |
+          cat report.md >> "$GITHUB_STEP_SUMMARY"
+          number=$(gh issue list --state open --author "app/github-actions" --search "in:title \"$TITLE\"" --json number --jq '.[0].number // empty')
+          if [ -n "$number" ]; then
+            gh issue edit "$number" --body-file report.md
+          else
+            gh issue create --title "$TITLE" --body-file report.md
+          fi
