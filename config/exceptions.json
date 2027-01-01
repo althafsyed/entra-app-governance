@@ -91,5 +91,24 @@
     "reason": "Pipeline app. An owner could add a secret and use its access without going through GitHub.",
     "approvedBy": "althafsyed",
     "expires": "2027-03-31"
+  },
+  {
+    "app": "appgov-github-fix",
+    "id": "970f3411-c2b8-4030-800b-5a945bd11b2c",
+    "rule": "broad-access",
+    "covers": [
+      "Application.ReadWrite.OwnedBy"
+    ],
+    "reason": "Applies approved fixes. Entra limits it to apps it owns, which are lab apps. Needs approval, no secret.",
+    "approvedBy": "althafsyed",
+    "expires": "2027-03-31"
+  },
+  {
+    "app": "appgov-github-fix",
+    "id": "970f3411-c2b8-4030-800b-5a945bd11b2c",
+    "rule": "no-owner",
+    "reason": "Pipeline app. An owner could add a secret and use its access without going through GitHub.",
+    "approvedBy": "althafsyed",
+    "expires": "2027-03-31"
   }
 ]

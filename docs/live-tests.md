@@ -11,4 +11,4 @@ Run against the lab tenant with the apps from `lab/New-LabApps.ps1`.
 | 5 | Undo, then sign in again | Sign-in works | Not run |
 | 6 | Fix `gov-lab-not-mine`, which the fix identity doesn't own | Entra refuses | Not run |
 | 7 | Let an exception expire | The finding comes back | Not run |
-| 8 | Add a long-lived secret when the app policy is on | Entra refuses | Policy not built yet |
+| 8 | Add a long-lived secret when the app policy is on | Entra refuses | Not run |

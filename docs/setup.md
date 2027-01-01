@@ -69,3 +69,14 @@ $fix = terraform "-chdir=..\bootstrap" output -raw fix_client_id
 ```
 
 `Remove-LabApps.ps1` deletes them again.
+
+## 6. Limit new secrets
+
+An app management policy makes Entra refuse secrets valid for more than 180 days. It's assigned to the lab apps one by one, the tenant-wide policy stays as it is.
+
+```powershell
+.\Set-SecretPolicy.ps1 -TenantId YOUR-TENANT.onmicrosoft.com
+.\Test-SecretPolicy.ps1 -TenantId YOUR-TENANT.onmicrosoft.com
+```
+
+The policy can take a while to work. `Set-SecretPolicy.ps1 -Remove` deletes it. Secrets that already exist aren't affected, so create the lab apps first.
