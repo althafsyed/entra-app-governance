@@ -4,7 +4,7 @@ Finds risky app registrations and service accounts in a Microsoft Entra ID tenan
 
 Apps and service accounts can't do MFA, so Conditional Access for users doesn't cover them. They also outlive the people who made them. This scan looks for the usual leftovers: old secrets, apps nobody owns, apps with far more access than they need, and user accounts that are really service accounts.
 
-**Status:** the scan runs every day against the lab tenant and updates [the report](https://github.com/althafsyed/entra-app-governance/issues/2). The fix job and the lab apps are written and tested offline, but not run against the tenant yet.
+**Status:** the scan runs every day against the lab tenant and updates [the report](https://github.com/althafsyed/entra-app-governance/issues/2). The fix job has run on the lab apps with approval, rejection and undo. Results and screenshots are in [live tests](docs/live-tests.md).
 
 The first scan found two critical apps, and both were mine: the deploy identities of [zero-trust-entra-terraform](https://github.com/althafsyed/zero-trust-entra-terraform). They can change PIM for Groups, which is enough to reach an admin role. They need that to do their job, so it's recorded as an accepted risk with an end date.
 
@@ -72,6 +72,10 @@ The Fix workflow plans changes with the read-only identity, waits for approval a
 
 Every change is checked afterwards, and the result is added to the report issue.
 
+![Three changes done, one refused by Entra](docs/screenshots/04-fix-result.png)
+
+The last line is the limit at work. That app isn't owned by the fix identity, so Entra refused the change even though it was approved.
+
 To stop the problem from coming back, `lab/Set-SecretPolicy.ps1` makes Entra refuse long-lived secrets on the lab apps.
 
 ## Run it
@@ -95,5 +99,6 @@ Invoke-Pester tests
 - It shows what an app is allowed to do, not what it does. An app can hold `Mail.Read` for a good reason.
 - The last sign-in date comes from a preview report, so `unused` only asks for a review.
 - Service accounts are recognised by name.
+- Disabling an app isn't instant. In my test new sign-ins were blocked within two minutes, and a token issued earlier keeps working until it expires.
 
 See also [design decisions](docs/decisions.md) and [live tests](docs/live-tests.md).
