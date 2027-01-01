@@ -1,0 +1,69 @@
+name: Fix
+
+on:
+  workflow_dispatch:
+    inputs:
+      undo:
+        description: Turn disabled lab apps back on
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: fix
+
+jobs:
+  plan:
+    if: vars.PIPELINE_ENABLED == 'true' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      count: ${{ steps.plan.outputs.count }}
+      plan: ${{ steps.plan.outputs.plan }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: plan
+        shell: pwsh
+        env:
+          TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          CLIENT_ID: ${{ secrets.AZURE_SCAN_CLIENT_ID }}
+          UNDO: ${{ inputs.undo }}
+        run: ./Invoke-AppFix.ps1 -Stage Plan -TenantId $env:TENANT_ID -ClientId $env:CLIENT_ID -Undo:($env:UNDO -eq 'true') -SummaryPath result.md
+
+  apply:
+    needs: plan
+    if: needs.plan.outputs.count != '0'
+    runs-on: ubuntu-latest
+    # waits for a reviewer, and the OIDC subject depends on it
+    environment: fix
+    permissions:
+      contents: read
+      id-token: write
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Apply the approved plan
+        shell: pwsh
+        env:
+          TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          CLIENT_ID: ${{ secrets.AZURE_FIX_CLIENT_ID }}
+          PLAN: ${{ needs.plan.outputs.plan }}
+        run: ./Invoke-AppFix.ps1 -Stage Apply -TenantId $env:TENANT_ID -ClientId $env:CLIENT_ID -PlanJson $env:PLAN -SummaryPath result.md
+
+      - name: Add the result to the report issue
+        if: always() && hashFiles('result.md') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: App governance report
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          printf '\n[Run](%s)\n' "$RUN_URL" >> result.md
+          number=$(gh issue list --state open --author "app/github-actions" --search "in:title \"$TITLE\"" --json number --jq '.[0].number // empty')
+          if [ -n "$number" ]; then gh issue comment "$number" --body-file result.md; fi

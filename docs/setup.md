@@ -44,3 +44,28 @@ gh workflow run scan.yml --repo $repo
 ```
 
 It also runs every day at 04:40 UTC. The result is in an issue called "App governance report".
+
+## 4. Turn on fixes
+
+The fix identity is created by the same bootstrap as the scan identity. Its workflow needs a GitHub environment called `fix` with a reviewer. Create it before the secret, so there is no moment when it runs without approval.
+
+```powershell
+$id = gh api user --jq .id
+Set-Content fix-environment.json -Encoding ascii -Value "{""reviewers"":[{""type"":""User"",""id"":$id}],""deployment_branch_policy"":{""protected_branches"":false,""custom_branch_policies"":true}}"
+gh api -X PUT repos/$repo/environments/fix --input fix-environment.json
+gh api repos/$repo/environments/fix/deployment-branch-policies -f name=main
+gh secret set AZURE_FIX_CLIENT_ID --repo $repo --body (terraform output -raw fix_client_id)
+```
+
+## 5. Create the lab apps
+
+Six apps, five with a planted problem and one healthy. Look at the `-WhatIf` output first.
+
+```powershell
+cd ..\lab
+$fix = terraform "-chdir=..\bootstrap" output -raw fix_client_id
+.\New-LabApps.ps1 -TenantId YOUR-TENANT.onmicrosoft.com -FixClientId $fix -WhatIf
+.\New-LabApps.ps1 -TenantId YOUR-TENANT.onmicrosoft.com -FixClientId $fix
+```
+
+`Remove-LabApps.ps1` deletes them again.

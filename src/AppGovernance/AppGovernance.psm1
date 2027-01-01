@@ -5,3 +5,4 @@ $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/Graph.ps1"
 . "$PSScriptRoot/Rules.ps1"
 . "$PSScriptRoot/Report.ps1"
+. "$PSScriptRoot/Fix.ps1"

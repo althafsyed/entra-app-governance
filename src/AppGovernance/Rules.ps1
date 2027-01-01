@@ -90,7 +90,7 @@ function Find-AppRisk {
 
     $findings = New-Object System.Collections.Generic.List[object]
     $add = {
-        param($id, $name, $kind, $disabled, $rule, $severity, $detail, $access = @())
+        param($id, $name, $kind, $disabled, $rule, $severity, $detail, $access = @(), $keyId = $null)
         $match = @($Exceptions | Where-Object { $_.id -eq $id -and $_.rule -eq $rule })
         $active = @($match | Where-Object { (ConvertTo-UtcDate $_.expires) -gt $Now })
         # access added after the exception was approved isn't accepted
@@ -99,7 +99,7 @@ function Find-AppRisk {
         $state = if ($active.Count -and -not $extra.Count) { 'accepted' } elseif ($disabled) { 'contained' } else { 'open' }
         if ($match.Count -and -not $active.Count) { $detail += ' (exception has expired)' }
         $findings.Add([pscustomobject]@{
-                Id = $id; Name = $name; Kind = $kind; Rule = $rule; Severity = $severity; Detail = $detail; State = $state
+                Id = $id; Name = $name; Kind = $kind; Rule = $rule; Severity = $severity; Detail = $detail; State = $state; KeyId = $keyId
             })
     }
 
@@ -123,7 +123,7 @@ function Find-AppRisk {
 
         foreach ($secret in @($app.passwordCredentials)) {
             $result = Get-KeyFinding $secret 'secret' $Rules $Now
-            if ($result) { & $add @target $result.Rule $result.Severity $result.Detail }
+            if ($result) { & $add @target $result.Rule $result.Severity $result.Detail @() $secret.keyId }
         }
         foreach ($certificate in @($app.keyCredentials)) {
             $result = Get-KeyFinding $certificate 'certificate' $Rules $Now
@@ -167,8 +167,10 @@ function Find-AppRisk {
 
         # Not visible under "App registrations", so attackers like it. SAML apps have one by design.
         $active = @(@($principal.passwordCredentials) | Where-Object { $_ -and (ConvertTo-UtcDate $_.endDateTime) -gt $Now })
-        if ($active.Count -and $principal.preferredSingleSignOnMode -ne 'saml') {
-            & $add @target 'hidden-secret' 'high' 'Has a secret on the enterprise app instead of the app registration'
+        if ($principal.preferredSingleSignOnMode -ne 'saml') {
+            foreach ($secret in $active) {
+                & $add @target 'hidden-secret' 'high' 'Has a secret on the enterprise app instead of the app registration' @() $secret.keyId
+            }
         }
 
         if ($principal.appOwnerOrganizationId -in $MicrosoftTenants) { continue }
