@@ -38,7 +38,7 @@ function Invoke-Graph([string]$Method, [string]$Path, $Body) {
     for ($attempt = 1; ; $attempt++) {
         try { return Invoke-MgGraphRequest @options }
         catch {
-            if ($attempt -ge 6 -or "$_" -notmatch 'NotFound|does not exist|ResourceNotFound') { throw }
+            if ($attempt -ge 6 -or "$_" -notmatch 'NotFound|does not exist|not found|does not reference a valid|Not a valid reference') { throw }
             Start-Sleep -Seconds 5
         }
     }
@@ -69,39 +69,46 @@ foreach ($lab in $apps) {
     if (-not $PSCmdlet.ShouldProcess($name, 'Create lab app')) { continue }
 
     $app = Invoke-Graph POST 'applications' @{ displayName = $name; signInAudience = 'AzureADMyOrg'; description = 'Lab app for entra-app-governance. Safe to delete.' }
-    $principal = Invoke-Graph POST 'servicePrincipals' @{ appId = $app.appId }
-    $appPath = "applications/$($app.id)"
-    $principalPath = "servicePrincipals/$($principal.id)"
+    try {
+        $principal = Invoke-Graph POST 'servicePrincipals' @{ appId = $app.appId }
+        $appPath = "applications/$($app.id)"
+        $principalPath = "servicePrincipals/$($principal.id)"
 
-    if (-not $lab.NotMine) {
-        Add-Owner $appPath $fix.id
-        Add-Owner $principalPath $fix.id
-    }
-    if ($lab.NoOwner) {
-        # Entra can add the creator as an owner
-        foreach ($owner in @((Invoke-Graph GET "$appPath/owners?`$select=id").value | Where-Object { $_.id -eq $me })) {
-            Invoke-Graph DELETE "$appPath/owners/$($owner.id)/`$ref" | Out-Null
+        if (-not $lab.NotMine) {
+            Add-Owner $appPath $fix.id
+            Add-Owner $principalPath $fix.id
+        }
+        if ($lab.NoOwner) {
+            # Entra can add the creator as an owner
+            foreach ($owner in @((Invoke-Graph GET "$appPath/owners?`$select=id").value | Where-Object { $_.id -eq $me })) {
+                Invoke-Graph DELETE "$appPath/owners/$($owner.id)/`$ref" | Out-Null
+            }
+        }
+        else { Add-Owner $appPath $me }
+
+        if ($lab.SecretDays) {
+            $secret = Add-Secret $appPath $lab.SecretDays
+            if ($lab.KeepSecret) {
+                [pscustomobject]@{
+                    TenantId = (Get-MgContext).TenantId
+                    ClientId = $app.appId
+                    Secret   = ConvertTo-SecureString $secret.secretText -AsPlainText -Force
+                } | Export-Clixml $SecretPath
+            }
+            $secret = $null
+        }
+        if ($lab.HiddenSecretDays) { Add-Secret $principalPath $lab.HiddenSecretDays | Out-Null }
+
+        if ($lab.Permission) {
+            $api = Invoke-Graph GET "servicePrincipals(appId='00000003-0000-0000-c000-000000000000')?`$select=id,appRoles"
+            $role = @($api.appRoles | Where-Object { $_.value -eq $lab.Permission })[0]
+            Invoke-Graph POST "$principalPath/appRoleAssignments" @{ principalId = $principal.id; resourceId = $api.id; appRoleId = $role.id } | Out-Null
         }
     }
-    else { Add-Owner $appPath $me }
-
-    if ($lab.SecretDays) {
-        $secret = Add-Secret $appPath $lab.SecretDays
-        if ($lab.KeepSecret) {
-            [pscustomobject]@{
-                TenantId = (Get-MgContext).TenantId
-                ClientId = $app.appId
-                Secret   = ConvertTo-SecureString $secret.secretText -AsPlainText -Force
-            } | Export-Clixml $SecretPath
-        }
-        $secret = $null
-    }
-    if ($lab.HiddenSecretDays) { Add-Secret $principalPath $lab.HiddenSecretDays | Out-Null }
-
-    if ($lab.Permission) {
-        $api = Invoke-Graph GET "servicePrincipals(appId='00000003-0000-0000-c000-000000000000')?`$select=id,appRoles"
-        $role = @($api.appRoles | Where-Object { $_.value -eq $lab.Permission })[0]
-        Invoke-Graph POST "$principalPath/appRoleAssignments" @{ principalId = $principal.id; resourceId = $api.id; appRoleId = $role.id } | Out-Null
+    catch {
+        # a half-made app would be skipped next time
+        Invoke-Graph DELETE "applications/$($app.id)" | Out-Null
+        throw
     }
     Write-Output "$name created"
 }

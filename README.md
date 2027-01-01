@@ -72,6 +72,8 @@ The Fix workflow plans changes with the read-only identity, waits for approval a
 
 Every change is checked afterwards, and the result is added to the report issue.
 
+To stop the problem from coming back, `lab/Set-SecretPolicy.ps1` makes Entra refuse long-lived secrets on the lab apps.
+
 ## Run it
 
 On your own machine, read-only. It writes the full list, with names, to `app-scan.csv` in your user folder.
