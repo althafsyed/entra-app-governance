@@ -1,0 +1,10 @@
+{
+  "secretMaxLifetimeDays": 180,
+  "secretMaxAgeDays": 180,
+  "certificateMaxLifetimeDays": 400,
+  "expiryWarningDays": 30,
+  "unusedAfterDays": 90,
+  "exceptionMaxDays": 180,
+  "serviceAccountPatterns": ["svc-*", "svc_*", "svc.*", "service-*"],
+  "publicNamePrefix": "gov-lab-"
+}

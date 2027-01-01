@@ -1,0 +1,4 @@
+directory: [.]
+framework: [terraform, github_actions, secrets]
+compact: true
+quiet: true

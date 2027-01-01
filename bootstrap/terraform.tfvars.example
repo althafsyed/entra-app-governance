@@ -1,0 +1,6 @@
+github_repository = {
+  owner         = "your-github-login"
+  owner_id      = 1
+  name          = "entra-app-governance"
+  repository_id = 2
+}

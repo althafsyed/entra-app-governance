@@ -1,2 +1,77 @@
 # entra-app-governance
-Finds and fixes risky app registrations and service accounts in Microsoft Entra ID
+
+Finds risky app registrations and service accounts in a Microsoft Entra ID tenant.
+
+Apps and service accounts can't do MFA, so Conditional Access for users doesn't cover them. They also outlive the people who made them. This scan looks for the usual leftovers: old secrets, apps nobody owns, apps with far more access than they need, and user accounts that are really service accounts.
+
+**Status:** the scanner and its tests are done. It hasn't run against the lab tenant yet. Fixing findings, behind an approval, comes next.
+
+## How it works
+
+```mermaid
+flowchart LR
+  gh[GitHub Actions, daily] -->|OIDC, read-only| graph[Microsoft Graph]
+  graph --> snap[snapshot]
+  snap --> rules[rules]
+  cfg[config/] --> rules
+  rules --> report[GitHub issue]
+```
+
+The scan takes a snapshot of the tenant first and then runs the rules on it. The rules never call Graph, so they can be tested without a tenant.
+
+The repository is public. The report shows details for lab objects only, which start with `gov-lab-`. Everything else is counted, not named.
+
+## Rules
+
+| Rule | Severity | Finds |
+| --- | --- | --- |
+| `broad-access` | medium to critical | Graph application permissions that cover the whole tenant |
+| `directory-role` | high, critical | An app holding an Entra role such as Global Administrator |
+| `hidden-secret` | high | A secret on the enterprise app, which the App registrations page doesn't show |
+| `old-secret` | high | A secret in use for more than 180 days |
+| `long-lived-secret` | medium | A secret valid for more than 180 days |
+| `long-lived-certificate` | medium | A certificate valid for more than 400 days |
+| `no-owner` | medium | No owner, or only disabled users and other apps |
+| `user-as-service-account` | medium, high | A `svc-` user. High if it has no MFA registered |
+| `unused` | low | No recorded sign-in for 90 days |
+| `expired-*`, `expiring-*` | low | Secrets and certificates to clean up or rotate |
+
+Limits are in [config/rules.json](config/rules.json) and the permission levels in [config/permissions.json](config/permissions.json).
+
+To accept a risk, add it to `config/exceptions.json` with a reason, who approved it and an end date at most 180 days away. When the date passes the finding comes back.
+
+```json
+[
+  {
+    "id": "application (client) ID",
+    "rule": "broad-access",
+    "reason": "why this is needed",
+    "approvedBy": "github login",
+    "expires": "2027-06-01"
+  }
+]
+```
+
+## Run it
+
+On your own machine, read-only. It writes the full list, with names, to `app-scan.csv` in your user folder.
+
+```powershell
+Install-Module Microsoft.Graph.Authentication -Scope CurrentUser
+.\Invoke-AppScan.ps1 -Interactive -TenantId YOUR-TENANT.onmicrosoft.com
+```
+
+For the daily scan see [docs/setup.md](docs/setup.md). Tests:
+
+```powershell
+Invoke-Pester tests
+```
+
+## Limits
+
+- Only Microsoft Graph application permissions are rated. Delegated permissions and other APIs aren't.
+- It shows what an app is allowed to do, not what it does. An app can hold `Mail.Read` for a good reason.
+- The last sign-in date comes from a preview report, so `unused` only asks for a review.
+- Service accounts are recognised by name.
+
+See also [design decisions](docs/decisions.md).
