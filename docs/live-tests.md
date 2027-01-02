@@ -1,6 +1,6 @@
 # Live tests
 
-Run against the lab tenant on 1 January 2027, with the apps from `lab/New-LabApps.ps1`. Times are UTC unless they say IST (UTC+5:30).
+Run against the lab tenant on 1 January 2027, and test 7 a day later, with the apps from `lab/New-LabApps.ps1`. Times are UTC unless they say IST (UTC+5:30).
 
 | # | Test | Expected | Result |
 | --- | --- | --- | --- |
@@ -10,7 +10,7 @@ Run against the lab tenant on 1 January 2027, with the apps from `lab/New-LabApp
 | 4 | Approve the fix, then sign in as `gov-lab-broad-access` | Sign-in fails | Passed, after a delay |
 | 5 | Undo, then sign in again | Sign-in works | Passed |
 | 6 | Fix `gov-lab-not-mine`, which the fix identity doesn't own | Entra refuses | Passed |
-| 7 | Let an exception expire | The finding comes back | Waiting, see below |
+| 7 | Let an exception expire | The finding comes back | Passed |
 | 8 | Add a long-lived secret when the app policy is on | Entra refuses | Passed |
 
 ## 1 and 2. Scan
@@ -55,7 +55,13 @@ So new sign-ins kept working for at least 73 seconds after the fix finished, and
 
 ## 7. Expired exception
 
-`config/exceptions.json` accepts the finding on `gov-lab-not-mine` until 2 January 2027. The scan after that date should list it as open again.
+`config/exceptions.json` accepted the finding on `gov-lab-not-mine` until 2 January 2027. The [scan that day](https://github.com/althafsyed/entra-app-governance/actions/runs/53284280598), started by hand at 10:24, listed it as open again:
+
+```text
+Valid for 730 days, limit is 180 (exception has expired)
+```
+
+I removed the exception afterwards.
 
 ## 8. Secret policy
 
