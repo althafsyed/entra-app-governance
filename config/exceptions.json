@@ -110,13 +110,5 @@
     "reason": "Pipeline app. An owner could add a secret and use its access without going through GitHub.",
     "approvedBy": "althafsyed",
     "expires": "2027-03-31"
-  },
-  {
-    "app": "gov-lab-not-mine",
-    "id": "3c4fdf15-de03-4874-a075-13e2b8243e08",
-    "rule": "long-lived-secret",
-    "reason": "Live test 7. Expires on purpose, to check that the finding comes back.",
-    "approvedBy": "althafsyed",
-    "expires": "2027-01-02"
   }
 ]
